@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BluePoints — Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --dark: #0B2D3A; --dark-deep: #071E27; --teal: #1A8A8A; --teal-light: #2CB5B5;
+  --white: #F5F5F0; --off-white: #E8E8E3; --gray: #9AABAB; --red: #E85454;
+  --font: 'Roboto Mono', monospace;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background: var(--white); color: var(--dark); font-family: var(--font); min-height: 100vh; }
+
+/* ═══ AUTH SCREEN ═══ */
+.auth-screen { display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; }
+.auth-box { max-width:400px; width:100%; }
+.auth-logo { font-size:1.1rem; font-weight:600; text-align:center; margin-bottom:40px; }
+.auth-logo span { color:var(--teal); }
+.auth-title { font-size:1.5rem; font-weight:400; margin-bottom:8px; }
+.auth-sub { font-size:0.75rem; color:var(--gray); margin-bottom:32px; }
+.auth-box input { width:100%; padding:14px 16px; border:1px solid rgba(11,45,58,0.1); border-radius:8px; font-family:var(--font); font-size:0.8rem; margin-bottom:12px; outline:none; background:var(--white); }
+.auth-box input:focus { border-color:var(--teal); }
+.auth-btn { width:100%; padding:14px; background:var(--teal); color:var(--white); border:none; border-radius:8px; font-family:var(--font); font-size:0.85rem; font-weight:500; cursor:pointer; margin-top:8px; transition:background 0.3s; }
+.auth-btn:hover { background:var(--teal-light); }
+.auth-toggle { text-align:center; margin-top:20px; font-size:0.75rem; color:var(--gray); }
+.auth-toggle a { color:var(--teal); cursor:pointer; text-decoration:none; }
+.auth-error { background:rgba(232,84,84,0.08); color:var(--red); padding:10px 14px; border-radius:8px; font-size:0.7rem; margin-bottom:12px; display:none; }
+
+/* ═══ APP LAYOUT ═══ */
+.app { display:none; }
+.app.active { display:flex; min-height:100vh; }
+.sidebar { width:240px; background:var(--dark-deep); padding:24px 0; display:flex; flex-direction:column; position:fixed; top:0; left:0; bottom:0; z-index:50; }
+.sidebar-logo { padding:0 24px; font-size:0.95rem; font-weight:600; color:var(--white); margin-bottom:40px; }
+.sidebar-logo span { color:var(--teal-light); }
+.sidebar-logo small { display:block; font-size:0.55rem; color:var(--teal-light); font-weight:400; letter-spacing:0.15em; text-transform:uppercase; margin-top:4px; }
+.sidebar-nav { flex:1; }
+.sidebar-nav a { display:flex; align-items:center; gap:12px; padding:12px 24px; color:var(--gray); font-size:0.75rem; text-decoration:none; transition:all 0.2s; cursor:pointer; }
+.sidebar-nav a:hover { color:var(--white); background:rgba(255,255,255,0.03); }
+.sidebar-nav a.active { color:var(--teal-light); background:rgba(44,181,181,0.08); border-right:2px solid var(--teal-light); }
+.sidebar-nav a .icon { width:18px; text-align:center; }
+.sidebar-bottom { padding:16px 24px; border-top:1px solid rgba(255,255,255,0.05); }
+.sidebar-user { font-size:0.65rem; color:var(--gray); margin-bottom:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sidebar-logout { font-size:0.65rem; color:var(--red); cursor:pointer; text-decoration:none; }
+
+.main { margin-left:240px; flex:1; padding:32px 40px; max-width:960px; }
+.page-title { font-size:1.5rem; font-weight:400; margin-bottom:8px; }
+.page-sub { font-size:0.75rem; color:var(--gray); margin-bottom:32px; }
+
+/* ═══ DASHBOARD ═══ */
+.balance-card { background:var(--dark-deep); border-radius:16px; padding:40px; margin-bottom:32px; color:var(--white); text-align:center; }
+.balance-label { font-size:0.6rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--teal-light); margin-bottom:12px; }
+.balance-num { font-size:3.5rem; font-weight:300; letter-spacing:-0.04em; }
+.balance-num small { font-size:1rem; color:var(--teal-light); font-weight:400; }
+
+.impact-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:32px; }
+.impact-card { background:var(--off-white); border-radius:12px; padding:24px; text-align:center; }
+.impact-num { font-size:1.4rem; font-weight:300; color:var(--dark); margin-bottom:4px; }
+.impact-label { font-size:0.55rem; color:var(--gray); letter-spacing:0.1em; text-transform:uppercase; }
+
+.action-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+.action-card { border:1px solid rgba(11,45,58,0.08); border-radius:12px; padding:28px; text-align:center; cursor:pointer; transition:all 0.3s; }
+.action-card:hover { border-color:var(--teal); transform:translateY(-2px); box-shadow:0 4px 20px rgba(26,138,138,0.08); }
+.action-card h3 { font-size:0.85rem; font-weight:500; margin-bottom:8px; }
+.action-card p { font-size:0.7rem; color:var(--gray); line-height:1.6; }
+
+/* ═══ TRANSACTIONS ═══ */
+.tx-list { list-style:none; }
+.tx-item { display:flex; justify-content:space-between; align-items:center; padding:16px 0; border-bottom:1px solid rgba(11,45,58,0.04); }
+.tx-info .tx-desc { font-size:0.8rem; margin-bottom:2px; }
+.tx-info .tx-date { font-size:0.6rem; color:var(--gray); }
+.tx-amount { font-size:0.9rem; font-weight:500; }
+.tx-amount.earn { color:var(--teal); }
+.tx-amount.spend { color:var(--red); }
+.tx-empty { text-align:center; padding:60px 0; color:var(--gray); font-size:0.8rem; }
+
+/* ═══ PROFILE ═══ */
+.profile-form { max-width:480px; }
+.form-row { margin-bottom:20px; }
+.form-row label { display:block; font-size:0.6rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--teal); margin-bottom:6px; }
+.form-row input { width:100%; padding:12px 14px; border:1px solid rgba(11,45,58,0.1); border-radius:8px; font-family:var(--font); font-size:0.8rem; outline:none; }
+.form-row input:focus { border-color:var(--teal); }
+.save-btn { padding:12px 32px; background:var(--teal); color:var(--white); border:none; border-radius:8px; font-family:var(--font); font-size:0.8rem; cursor:pointer; }
+.save-btn:hover { background:var(--teal-light); }
+.save-msg { font-size:0.7rem; color:var(--teal); margin-left:12px; display:none; }
+
+/* ═══ REDEEM ═══ */
+.redeem-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; }
+.redeem-card { border:1px solid rgba(11,45,58,0.08); border-radius:12px; padding:32px; }
+.redeem-card h3 { font-size:0.95rem; font-weight:500; margin-bottom:12px; }
+.redeem-card p { font-size:0.75rem; color:var(--gray); line-height:1.7; margin-bottom:20px; }
+.redeem-input { display:flex; gap:8px; }
+.redeem-input input { flex:1; padding:10px 12px; border:1px solid rgba(11,45,58,0.1); border-radius:6px; font-family:var(--font); font-size:0.8rem; outline:none; }
+.redeem-btn { padding:10px 20px; background:var(--teal); color:var(--white); border:none; border-radius:6px; font-family:var(--font); font-size:0.75rem; cursor:pointer; white-space:nowrap; }
+.redeem-btn:hover { background:var(--teal-light); }
+.redeem-msg { font-size:0.65rem; margin-top:8px; min-height:18px; }
+.redeem-msg.ok { color:var(--teal); }
+.redeem-msg.err { color:var(--red); }
+
+/* ═══ SECTION VISIBILITY ═══ */
+.section { display:none; }
+.section.active { display:block; }
+
+/* ═══ RESPONSIVE ═══ */
+@media (max-width:768px) {
+  .sidebar { width:100%; height:auto; position:relative; flex-direction:row; align-items:center; padding:12px 16px; }
+  .sidebar-nav { display:flex; gap:0; flex:1; overflow-x:auto; }
+  .sidebar-nav a { padding:8px 12px; font-size:0.6rem; white-space:nowrap; border-right:none !important; }
+  .sidebar-nav a.active { border-bottom:2px solid var(--teal-light); border-right:none; }
+  .sidebar-logo { margin:0 16px 0 0; font-size:0.8rem; }
+  .sidebar-logo small { display:none; }
+  .sidebar-bottom { display:none; }
+  .main { margin-left:0; padding:24px 16px; }
+  .app.active { flex-direction:column; }
+  .impact-grid { grid-template-columns:repeat(2,1fr); }
+  .action-grid, .redeem-grid { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ AUTH ═══ -->
+<div class="auth-screen" id="authScreen">
+  <div class="auth-box">
+    <div class="auth-logo">plastic<span>to</span>art</div>
+
+    <!-- LOGIN -->
+    <div id="loginForm">
+      <div class="auth-title">Welcome back</div>
+      <div class="auth-sub">Sign in to your BluePoints account</div>
+      <div class="auth-error" id="loginError"></div>
+      <input type="email" id="loginEmail" placeholder="Email address">
+      <input type="password" id="loginPass" placeholder="Password">
+      <button class="auth-btn" onclick="login()">Sign In</button>
+      <div class="auth-toggle">Don't have an account? <a onclick="showSignup()">Create one</a></div>
+    </div>
+
+    <!-- SIGNUP -->
+    <div id="signupForm" style="display:none;">
+      <div class="auth-title">Join BluePoints</div>
+      <div class="auth-sub">Create your environmental participation account</div>
+      <div class="auth-error" id="signupError"></div>
+      <input type="text" id="signupName" placeholder="Full name">
+      <input type="email" id="signupEmail" placeholder="Email address">
+      <input type="password" id="signupPass" placeholder="Password (min 6 characters)">
+      <button class="auth-btn" onclick="signup()">Create Account</button>
+      <div class="auth-toggle">Already have an account? <a onclick="showLogin()">Sign in</a></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ APP ═══ -->
+<div class="app" id="app">
+  <div class="sidebar">
+    <div class="sidebar-logo">
+      <a href="https://plastictoart.com" style="color:inherit;text-decoration:none;">plastic<span>to</span>art</a>
+      <small>BluePoints</small>
+    </div>
+    <div class="sidebar-nav">
+      <a onclick="showSection('dashboard')" class="active" data-section="dashboard"><span class="icon">◉</span> Dashboard</a>
+      <a onclick="showSection('redeem')" data-section="redeem"><span class="icon">↗</span> Redeem</a>
+      <a onclick="showSection('history')" data-section="history"><span class="icon">≡</span> History</a>
+      <a onclick="showSection('profile')" data-section="profile"><span class="icon">○</span> Profile</a>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="sidebar-user" id="sidebarUser">—</div>
+      <a class="sidebar-logout" onclick="logout()">Sign out</a>
+    </div>
+  </div>
+
+  <div class="main">
+
+    <!-- DASHBOARD -->
+    <div class="section active" id="sec-dashboard">
+      <div class="page-title">Dashboard</div>
+      <div class="page-sub">Your environmental impact at a glance</div>
+
+      <div class="balance-card">
+        <div class="balance-label">Your BluePoints Balance</div>
+        <div class="balance-num" id="balanceNum">0 <small>BP</small></div>
+      </div>
+
+      <div class="impact-grid">
+        <div class="impact-card"><div class="impact-num" id="impBottles">0</div><div class="impact-label">Bottles recycled</div></div>
+        <div class="impact-card"><div class="impact-num" id="impEarned">0</div><div class="impact-label">Total earned</div></div>
+        <div class="impact-card"><div class="impact-num" id="impArt">0</div><div class="impact-label">Spent on art</div></div>
+        <div class="impact-card"><div class="impact-num" id="impWater">0</div><div class="impact-label">Donated water</div></div>
+      </div>
+
+      <div class="action-grid">
+        <div class="action-card" onclick="showSection('redeem')">
+          <h3>Spend on Rewards</h3>
+          <p>Redeem your BluePoints for PranaSpring products and partner offers.</p>
+        </div>
+        <div class="action-card" onclick="showSection('redeem')">
+          <h3>Invest in Art</h3>
+          <p>Fund a Plastic to Art sculpture. Your name becomes part of the artwork.</p>
+        </div>
+        <div class="action-card" onclick="showSection('redeem')">
+          <h3>Donate to Water.org</h3>
+          <p>Direct BluePoints to help bring safe water access to communities in need.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- REDEEM -->
+    <div class="section" id="sec-redeem">
+      <div class="page-title">Redeem BluePoints</div>
+      <div class="page-sub">Choose where your BluePoints create value</div>
+
+      <div class="redeem-grid">
+        <div class="redeem-card">
+          <h3>Rewards</h3>
+          <p>Redeem for PranaSpring Water and partner products. 100 BP = 1 reward unit.</p>
+          <div class="redeem-input">
+            <input type="number" id="redeemRewardsAmt" placeholder="Amount" min="1">
+            <button class="redeem-btn" onclick="redeem('spend_rewards','redeemRewardsAmt','redeemRewardsMsg')">Redeem</button>
+          </div>
+          <div class="redeem-msg" id="redeemRewardsMsg"></div>
+        </div>
+
+        <div class="redeem-card">
+          <h3>Invest in Sculpture</h3>
+          <p>Direct BluePoints to the active Plastic to Art sculpture campaign.</p>
+          <div class="redeem-input">
+            <input type="number" id="redeemArtAmt" placeholder="Amount" min="1">
+            <button class="redeem-btn" onclick="redeem('spend_art','redeemArtAmt','redeemArtMsg')">Invest</button>
+          </div>
+          <div class="redeem-msg" id="redeemArtMsg"></div>
+        </div>
+
+        <div class="redeem-card">
+          <h3>Donate to Water.org</h3>
+          <p>Your BluePoints fund safe water access for communities in need.</p>
+          <div class="redeem-input">
+            <input type="number" id="redeemWaterAmt" placeholder="Amount" min="1">
+            <button class="redeem-btn" onclick="redeem('spend_water','redeemWaterAmt','redeemWaterMsg')">Donate</button>
+          </div>
+          <div class="redeem-msg" id="redeemWaterMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="section" id="sec-history">
+      <div class="page-title">Transaction History</div>
+      <div class="page-sub">All your BluePoints activity</div>
+      <ul class="tx-list" id="txList"></ul>
+    </div>
+
+    <!-- PROFILE -->
+    <div class="section" id="sec-profile">
+      <div class="page-title">Profile</div>
+      <div class="page-sub">Your environmental participation identity</div>
+      <div class="profile-form">
+        <div class="form-row"><label>Full Name</label><input id="profName" type="text"></div>
+        <div class="form-row"><label>Email</label><input id="profEmail" type="email" disabled></div>
+        <div class="form-row"><label>City</label><input id="profCity" type="text" placeholder="e.g. Dubai"></div>
+        <div class="form-row"><label>Country</label><input id="profCountry" type="text" placeholder="e.g. UAE"></div>
+        <button class="save-btn" onclick="saveProfile()">Save Changes</button>
+        <span class="save-msg" id="saveMsg">Saved!</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+// SUPABASE INIT
+// ═══════════════════════════════════════
+const SUPA_URL = 'https://odvqnnplavifvusbqdfq.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9kdnFubnBsYXZpZnZ1c2JxZGZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0OTAyNTgsImV4cCI6MjA4OTA2NjI1OH0.8zzB09sbNKgiFlgBNGXUx9BsKvMKgree7mjNpYgjSdQ';
+const supabase = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+
+let currentUser = null;
+let profile = null;
+
+// ═══════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════
+function showLogin() { document.getElementById('loginForm').style.display=''; document.getElementById('signupForm').style.display='none'; }
+function showSignup() { document.getElementById('loginForm').style.display='none'; document.getElementById('signupForm').style.display=''; }
+
+async function login() {
+  const email = document.getElementById('loginEmail').value;
+  const pass = document.getElementById('loginPass').value;
+  const errEl = document.getElementById('loginError');
+  errEl.style.display = 'none';
+
+  const { error } = await supabase.auth.signInWithPassword({ email, password: pass });
+  if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; }
+}
+
+async function signup() {
+  const name = document.getElementById('signupName').value;
+  const email = document.getElementById('signupEmail').value;
+  const pass = document.getElementById('signupPass').value;
+  const errEl = document.getElementById('signupError');
+  errEl.style.display = 'none';
+
+  if (!name || !email || !pass) { errEl.textContent = 'Please fill all fields'; errEl.style.display = 'block'; return; }
+  if (pass.length < 6) { errEl.textContent = 'Password must be at least 6 characters'; errEl.style.display = 'block'; return; }
+
+  const { error } = await supabase.auth.signUp({
+    email, password: pass,
+    options: { data: { full_name: name } }
+  });
+  if (error) { errEl.textContent = error.message; errEl.style.display = 'block'; }
+  else { errEl.style.display = 'none'; alert('Account created! Check your email to confirm, then sign in.'); showLogin(); }
+}
+
+async function logout() {
+  await supabase.auth.signOut();
+  window.location.reload();
+}
+
+// ═══════════════════════════════════════
+// SESSION LISTENER
+// ═══════════════════════════════════════
+supabase.auth.onAuthStateChange(async (event, session) => {
+  if (session?.user) {
+    currentUser = session.user;
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('app').classList.add('active');
+    await loadProfile();
+    await loadDashboard();
+  } else {
+    currentUser = null;
+    document.getElementById('authScreen').style.display = 'flex';
+    document.getElementById('app').classList.remove('active');
+  }
+});
+
+// ═══════════════════════════════════════
+// LOAD DATA
+// ═══════════════════════════════════════
+async function loadProfile() {
+  const { data } = await supabase.from('profiles').select('*').eq('id', currentUser.id).single();
+  if (data) {
+    profile = data;
+    document.getElementById('sidebarUser').textContent = data.full_name || data.email;
+    document.getElementById('profName').value = data.full_name || '';
+    document.getElementById('profEmail').value = data.email || '';
+    document.getElementById('profCity').value = data.city || '';
+    document.getElementById('profCountry').value = data.country || '';
+
+    // Check admin
+    if (data.role === 'admin') {
+      const adminLink = document.createElement('a');
+      adminLink.onclick = () => window.location.href = 'admin.html';
+      adminLink.innerHTML = '<span class="icon">⚙</span> Admin';
+      adminLink.setAttribute('data-section', 'admin');
+      document.querySelector('.sidebar-nav').appendChild(adminLink);
+    }
+  }
+}
+
+async function loadDashboard() {
+  if (!profile) return;
+  document.getElementById('balanceNum').innerHTML = `${profile.balance.toLocaleString()} <small>BP</small>`;
+  document.getElementById('impBottles').textContent = profile.total_bottles.toLocaleString();
+  document.getElementById('impEarned').textContent = profile.total_earned.toLocaleString();
+  document.getElementById('impArt').textContent = profile.total_spent_art.toLocaleString();
+  document.getElementById('impWater').textContent = profile.total_spent_water.toLocaleString();
+}
+
+// ═══════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════
+function showSection(id) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.sidebar-nav a').forEach(a => a.classList.remove('active'));
+  document.getElementById('sec-' + id)?.classList.add('active');
+  document.querySelector(`[data-section="${id}"]`)?.classList.add('active');
+
+  if (id === 'history') loadTransactions();
+  if (id === 'dashboard') { loadProfile(); loadDashboard(); }
+}
+
+// ═══════════════════════════════════════
+// TRANSACTIONS
+// ═══════════════════════════════════════
+async function loadTransactions() {
+  const { data } = await supabase.from('transactions')
+    .select('*').eq('user_id', currentUser.id)
+    .order('created_at', { ascending: false }).limit(50);
+
+  const list = document.getElementById('txList');
+  if (!data || data.length === 0) {
+    list.innerHTML = '<div class="tx-empty">No transactions yet. Start recycling to earn BluePoints!</div>';
+    return;
+  }
+
+  list.innerHTML = data.map(tx => {
+    const isEarn = tx.type === 'earn';
+    const typeLabels = { earn:'Earned', spend_rewards:'Rewards', spend_art:'Art Investment', spend_water:'Water.org Donation' };
+    const date = new Date(tx.created_at).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+    return `<li class="tx-item">
+      <div class="tx-info">
+        <div class="tx-desc">${typeLabels[tx.type] || tx.type}${tx.description ? ' — '+tx.description : ''}</div>
+        <div class="tx-date">${date}${tx.bottles ? ' · '+tx.bottles+' bottles' : ''}</div>
+      </div>
+      <div class="tx-amount ${isEarn?'earn':'spend'}">${isEarn?'+':'−'}${Math.abs(tx.amount).toLocaleString()} BP</div>
+    </li>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════
+// REDEEM
+// ═══════════════════════════════════════
+async function redeem(type, inputId, msgId) {
+  const amt = parseInt(document.getElementById(inputId).value);
+  const msgEl = document.getElementById(msgId);
+
+  if (!amt || amt <= 0) { msgEl.className='redeem-msg err'; msgEl.textContent='Enter a valid amount'; return; }
+  if (amt > profile.balance) { msgEl.className='redeem-msg err'; msgEl.textContent='Insufficient balance'; return; }
+
+  const descs = { spend_rewards:'Rewards redemption', spend_art:'Sculpture investment', spend_water:'Water.org donation' };
+
+  // Insert transaction
+  const { error: txErr } = await supabase.from('transactions').insert({
+    user_id: currentUser.id, type, amount: amt, description: descs[type]
+  });
+  if (txErr) { msgEl.className='redeem-msg err'; msgEl.textContent='Error: '+txErr.message; return; }
+
+  // Update balance
+  const field = type === 'spend_rewards' ? 'total_spent_rewards' : type === 'spend_art' ? 'total_spent_art' : 'total_spent_water';
+  const { error: upErr } = await supabase.from('profiles').update({
+    balance: profile.balance - amt,
+    [field]: profile[field] + amt
+  }).eq('id', currentUser.id);
+
+  if (upErr) { msgEl.className='redeem-msg err'; msgEl.textContent='Error updating balance'; return; }
+
+  msgEl.className='redeem-msg ok'; msgEl.textContent=`${amt} BP successfully directed!`;
+  document.getElementById(inputId).value = '';
+  await loadProfile();
+  await loadDashboard();
+}
+
+// ═══════════════════════════════════════
+// PROFILE SAVE
+// ═══════════════════════════════════════
+async function saveProfile() {
+  const updates = {
+    full_name: document.getElementById('profName').value,
+    city: document.getElementById('profCity').value,
+    country: document.getElementById('profCountry').value,
+    updated_at: new Date().toISOString()
+  };
+  const { error } = await supabase.from('profiles').update(updates).eq('id', currentUser.id);
+  const msg = document.getElementById('saveMsg');
+  if (error) { msg.textContent = 'Error saving'; msg.style.color = 'var(--red)'; }
+  else { msg.textContent = 'Saved!'; msg.style.color = 'var(--teal)'; }
+  msg.style.display = 'inline';
+  setTimeout(() => msg.style.display = 'none', 2000);
+  await loadProfile();
+}
+</script>
+</body>
+</html>

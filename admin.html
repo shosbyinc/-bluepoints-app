@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BluePoints — Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root { --dark:#0B2D3A; --teal:#1A8A8A; --teal-light:#2CB5B5; --white:#F5F5F0; --off-white:#E8E8E3; --gray:#9AABAB; --red:#E85454; --font:'Roboto Mono',monospace; }
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:var(--white); color:var(--dark); font-family:var(--font); padding:32px; max-width:900px; margin:0 auto; }
+h1 { font-size:1.3rem; font-weight:400; margin-bottom:4px; }
+.sub { font-size:0.7rem; color:var(--gray); margin-bottom:32px; }
+.back { font-size:0.7rem; color:var(--teal); text-decoration:none; display:inline-block; margin-bottom:24px; }
+.denied { text-align:center; padding:100px 0; font-size:0.9rem; color:var(--red); }
+
+/* Tabs */
+.tabs { display:flex; gap:0; margin-bottom:32px; border-bottom:1px solid rgba(11,45,58,0.08); }
+.tab { padding:12px 24px; font-size:0.75rem; color:var(--gray); cursor:pointer; border-bottom:2px solid transparent; font-family:var(--font); }
+.tab.active { color:var(--teal); border-bottom-color:var(--teal); }
+
+/* Section */
+.panel { display:none; }
+.panel.active { display:block; }
+
+/* Credit form */
+.credit-form { max-width:500px; background:var(--off-white); border-radius:12px; padding:32px; margin-bottom:32px; }
+.credit-form h2 { font-size:1rem; font-weight:500; margin-bottom:20px; }
+.field { margin-bottom:16px; }
+.field label { display:block; font-size:0.6rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--teal); margin-bottom:6px; }
+.field input, .field select { width:100%; padding:12px 14px; border:1px solid rgba(11,45,58,0.1); border-radius:8px; font-family:var(--font); font-size:0.8rem; outline:none; background:var(--white); }
+.field input:focus, .field select:focus { border-color:var(--teal); }
+.submit-btn { padding:12px 32px; background:var(--teal); color:var(--white); border:none; border-radius:8px; font-family:var(--font); font-size:0.8rem; cursor:pointer; }
+.submit-btn:hover { background:var(--teal-light); }
+.msg { font-size:0.75rem; margin-top:12px; min-height:20px; }
+.msg.ok { color:var(--teal); }
+.msg.err { color:var(--red); }
+
+/* Users table */
+table { width:100%; border-collapse:collapse; font-size:0.75rem; }
+th { text-align:left; padding:10px 12px; border-bottom:2px solid rgba(11,45,58,0.08); font-size:0.6rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--gray); font-weight:400; }
+td { padding:10px 12px; border-bottom:1px solid rgba(11,45,58,0.04); }
+.bal { color:var(--teal); font-weight:500; }
+.search { width:100%; padding:12px 14px; border:1px solid rgba(11,45,58,0.1); border-radius:8px; font-family:var(--font); font-size:0.8rem; outline:none; margin-bottom:20px; }
+.search:focus { border-color:var(--teal); }
+</style>
+</head>
+<body>
+
+<a href="index.html" class="back">← Back to Dashboard</a>
+<h1>BluePoints Admin</h1>
+<div class="sub">Manage collectors and credit BluePoints</div>
+
+<div id="denied" class="denied" style="display:none;">Access denied. Admin role required.</div>
+
+<div id="adminContent" style="display:none;">
+  <div class="tabs">
+    <div class="tab active" onclick="showPanel('credit')">Credit Points</div>
+    <div class="tab" onclick="showPanel('users')">All Users</div>
+    <div class="tab" onclick="showPanel('txlog')">Recent Transactions</div>
+  </div>
+
+  <!-- CREDIT PANEL -->
+  <div class="panel active" id="panel-credit">
+    <div class="credit-form">
+      <h2>Credit BluePoints to Collector</h2>
+      <div class="field">
+        <label>Collector Email</label>
+        <input type="email" id="creditEmail" placeholder="collector@email.com">
+      </div>
+      <div class="field">
+        <label>BluePoints Amount</label>
+        <input type="number" id="creditAmount" placeholder="e.g. 500" min="1">
+      </div>
+      <div class="field">
+        <label>Bottles Recycled</label>
+        <input type="number" id="creditBottles" placeholder="e.g. 50" min="0">
+      </div>
+      <div class="field">
+        <label>Description</label>
+        <input type="text" id="creditDesc" placeholder="e.g. Machine SPK-DXB-0042, Dubai Mall">
+      </div>
+      <button class="submit-btn" onclick="creditUser()">Credit BluePoints</button>
+      <div class="msg" id="creditMsg"></div>
+    </div>
+  </div>
+
+  <!-- USERS PANEL -->
+  <div class="panel" id="panel-users">
+    <input type="text" class="search" id="userSearch" placeholder="Search by name or email..." oninput="filterUsers()">
+    <table>
+      <thead><tr><th>Name</th><th>Email</th><th>City</th><th>Balance</th><th>Bottles</th><th>Earned</th></tr></thead>
+      <tbody id="usersBody"></tbody>
+    </table>
+  </div>
+
+  <!-- TX LOG PANEL -->
+  <div class="panel" id="panel-txlog">
+    <table>
+      <thead><tr><th>Date</th><th>User</th><th>Type</th><th>Amount</th><th>Bottles</th><th>Description</th></tr></thead>
+      <tbody id="txBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const SUPA_URL = 'https://odvqnnplavifvusbqdfq.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9kdnFubnBsYXZpZnZ1c2JxZGZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0OTAyNTgsImV4cCI6MjA4OTA2NjI1OH0.8zzB09sbNKgiFlgBNGXUx9BsKvMKgree7mjNpYgjSdQ';
+const supabase = window.supabase.createClient(SUPA_URL, SUPA_KEY);
+
+let allUsers = [];
+
+// Auth check
+supabase.auth.onAuthStateChange(async (event, session) => {
+  if (!session?.user) { window.location.href = 'index.html'; return; }
+
+  const { data: profile } = await supabase.from('profiles').select('role').eq('id', session.user.id).single();
+  if (!profile || profile.role !== 'admin') {
+    document.getElementById('denied').style.display = 'block';
+    return;
+  }
+  document.getElementById('adminContent').style.display = 'block';
+  loadUsers();
+  loadTxLog();
+});
+
+// Tabs
+function showPanel(id) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-' + id)?.classList.add('active');
+  event.target.classList.add('active');
+}
+
+// Load users
+async function loadUsers() {
+  const { data } = await supabase.from('profiles').select('*').order('total_bottles', { ascending: false });
+  allUsers = data || [];
+  renderUsers(allUsers);
+}
+
+function renderUsers(users) {
+  document.getElementById('usersBody').innerHTML = users.map(u =>
+    `<tr><td>${u.full_name||'—'}</td><td>${u.email}</td><td>${u.city||'—'}</td><td class="bal">${u.balance.toLocaleString()}</td><td>${u.total_bottles.toLocaleString()}</td><td>${u.total_earned.toLocaleString()}</td></tr>`
+  ).join('');
+}
+
+function filterUsers() {
+  const q = document.getElementById('userSearch').value.toLowerCase();
+  renderUsers(allUsers.filter(u => (u.full_name||'').toLowerCase().includes(q) || (u.email||'').toLowerCase().includes(q)));
+}
+
+// Load tx log
+async function loadTxLog() {
+  const { data } = await supabase.from('transactions').select('*, profiles(full_name, email)').order('created_at', { ascending: false }).limit(100);
+  document.getElementById('txBody').innerHTML = (data||[]).map(tx => {
+    const date = new Date(tx.created_at).toLocaleDateString('en-US', { month:'short', day:'numeric' });
+    const user = tx.profiles?.full_name || tx.profiles?.email || '—';
+    const types = { earn:'Earn', spend_rewards:'Rewards', spend_art:'Art', spend_water:'Water.org' };
+    return `<tr><td>${date}</td><td>${user}</td><td>${types[tx.type]||tx.type}</td><td class="bal">${tx.type==='earn'?'+':'−'}${Math.abs(tx.amount)}</td><td>${tx.bottles||'—'}</td><td>${tx.description||'—'}</td></tr>`;
+  }).join('');
+}
+
+// Credit user
+async function creditUser() {
+  const email = document.getElementById('creditEmail').value;
+  const amount = parseInt(document.getElementById('creditAmount').value);
+  const bottles = parseInt(document.getElementById('creditBottles').value) || 0;
+  const desc = document.getElementById('creditDesc').value;
+  const msg = document.getElementById('creditMsg');
+
+  if (!email || !amount || amount <= 0) { msg.className='msg err'; msg.textContent='Enter email and valid amount'; return; }
+
+  // Find user
+  const { data: user } = await supabase.from('profiles').select('*').eq('email', email).single();
+  if (!user) { msg.className='msg err'; msg.textContent='User not found: ' + email; return; }
+
+  // Get admin ID
+  const { data: { user: admin } } = await supabase.auth.getUser();
+
+  // Insert transaction
+  const { error: txErr } = await supabase.from('transactions').insert({
+    user_id: user.id, type: 'earn', amount, bottles, description: desc, admin_id: admin.id
+  });
+  if (txErr) { msg.className='msg err'; msg.textContent='Transaction error: '+txErr.message; return; }
+
+  // Update profile
+  const { error: upErr } = await supabase.from('profiles').update({
+    balance: user.balance + amount,
+    total_bottles: user.total_bottles + bottles,
+    total_earned: user.total_earned + amount
+  }).eq('id', user.id);
+  if (upErr) { msg.className='msg err'; msg.textContent='Update error: '+upErr.message; return; }
+
+  msg.className='msg ok';
+  msg.textContent = `✓ Credited ${amount} BP to ${user.full_name || email} (${bottles} bottles)`;
+  document.getElementById('creditEmail').value = '';
+  document.getElementById('creditAmount').value = '';
+  document.getElementById('creditBottles').value = '';
+  document.getElementById('creditDesc').value = '';
+  loadUsers();
+  loadTxLog();
+}
+</script>
+</body>
+</html>
